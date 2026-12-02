@@ -1,27 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Base44 App" }] }),
-  component: HomePage,
-});
-
-function HomePage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6">
-      <div className="flex max-w-sm flex-col items-center text-center">
-        <div aria-hidden="true" className="mb-8 w-40 space-y-2.5 rounded-xl border bg-card p-4 shadow-sm">
-          <div className="h-2 w-12 rounded-full bg-foreground/80" />
-          <div className="h-2 w-full rounded-full bg-muted" />
-          <div className="h-2 w-3/4 rounded-full bg-muted" />
-          <div className="grid grid-cols-3 gap-2 pt-1.5">
-            <div className="h-8 rounded-md bg-muted" />
-            <div className="h-8 rounded-md bg-muted" />
-            <div className="h-8 rounded-md bg-muted" />
-          </div>
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Your app will appear here</h1>
-        <p className="mt-2 text-balance text-sm text-muted-foreground">Describe what you want to build, and this page becomes it.</p>
-      </div>
-    </main>
-  );
-}
+import { createFileRoute } from '@tanstack/react-router';
+import { ArrowDownRight, ArrowUpRight, ArrowUp } from 'lucide-react';
+import { Image } from '@/components/ui/image';
+import Services from '@/components/Services';
+import '@/components/profile.css';
+export const Route=createFileRoute('/')({head:()=>({meta:[{title:'Kayden Epley — Web & App Developer'},{name:'description',content:'Meet Kayden Epley. Explore custom website builds, redesigns, security checks, and website and app project pricing.'}]}),component:HomePage});
+function HomePage(){return <div className="terminal" id="top"><header><div className="bar"><a className="brand" href="#top" aria-label="Kayden Epley home"><b>KE<span>.</span></b><i/>KAYDEN EPLEY</a><nav><a href="#profile">Profile</a><a href="#services">Services</a><a href="#pricing">Pricing</a></nav><span className="online"><em/> SYSTEM ONLINE</span></div></header><main className="shell"><section className="intro" id="profile"><div className="identity"><div className="meta"><span className="barline"/> 01 / PROFILE</div><h1>KAYDEN<br/>EPLEY<span>.</span></h1><h2>Web & App Developer</h2><p>I build custom websites and apps for companies and entrepreneurs. From a first launch to a fresh redesign, I make your vision work on screen.</p><div className="actions"><a className="primary" href="#services">Explore my services <ArrowDownRight size={17}/></a><a className="secondary" href="#pricing">View pricing <ArrowUpRight size={15}/></a></div></div><figure><div className="figuretop"><span>FIG. 01</span><span>ARCHITECTURE MODEL</span></div><Image className="art" src="https://media.base44.com/images/public/6b10a3419a4c279171e84512/86f9a3fcf0fd71b3c42196accb932542_generated_image.png" alt="Exploded layers of glass and titanium with illuminated cyan circuitry'" fittingType="fit"/><div className="figfoot"><span>AXONOMETRIC VIEW</span><span className="ticks">▂ ▃ ▅ ▆ ▇</span></div></figure></section><Services/><section id="pricing" className="investment"><div><div className="meta">03 / PROJECT PRICING</div><h2>Project investment<span>.</span></h2><p>My range for website and app projects.</p></div><div><b>$500–$1,000</b><small>USD / PER PROJECT</small></div></section></main><footer className="shell"><strong>Kayden Epley</strong><a className="secondary" href="#top">Back to top <ArrowUp size={14}/></a></footer></div>}
