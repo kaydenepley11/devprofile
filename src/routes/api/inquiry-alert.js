@@ -7,7 +7,7 @@ export const Route = createFileRoute('/api/inquiry-alert')({server:{middleware:[
   const {id}=await request.json();
   if(typeof id !== 'string' || !id || id.length>100) return Response.json({error:'Invalid inquiry'},{status:400});
   const sid=secrets.get('TWILIO_ACCOUNT_SID'), token=secrets.get('TWILIO_AUTH_TOKEN'), from=secrets.get('TWILIO_FROM_NUMBER');
-  if(!sid || !token || !from) return Response.json({error:'Text alerts need Twilio setup'},{status:503});
+  if(!sid || !token || !from) return Response.json({queued:false,skipped:'Text alerts are not configured'});
   const {name,email,message}=await context.getBase44().entities.ProjectInquiry.get(id);
   const text=`New project inquiry\nFrom: ${name}\nEmail: ${email}\n\n${message}`;
   const parts=text.match(/[\s\S]{1,700}/gu);
