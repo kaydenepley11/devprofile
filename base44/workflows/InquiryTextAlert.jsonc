@@ -1,0 +1,40 @@
+{
+  "description": "Text the site owner when a new project inquiry is saved.",
+  "name": "Inquiry Text Alert",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "entity",
+      "events": [
+        "create"
+      ],
+      "entity_name": "ProjectInquiry"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "namespace": "base44",
+      "name": "inquiry_text_alert",
+      "version": "1.0"
+    },
+    "do": [
+      {
+        "text_owner": {
+          "call": "invoke_server_route",
+          "with": {
+            "path": "/api/inquiry-alert",
+            "method": "POST",
+            "body": {
+              "id": "${ .trigger.entity_id }"
+            }
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Text the new inquiry"
+          }
+        }
+      }
+    ]
+  }
+}
