@@ -88,7 +88,9 @@ function BusinessDashboard() {
       } catch (error) {
         console.error("Could not load cloud prospects", error);
         if (!cancelled) {
-          setCloudError("Your cloud database could not be reached. Your saved browser backup has not been changed.");
+          const localBackup = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
+          setProspects(localBackup);
+          setCloudError("Cloud database is not connected yet. You can still save prospects in this browser; they will be kept for migration when cloud storage is ready.");
           setLoaded(true);
         }
       }
@@ -130,7 +132,18 @@ function BusinessDashboard() {
   }
   async function saveProspect(event) {
     event.preventDefault();
-    if (!form.business.trim() || !loaded || cloudError) return;
+    if (!form.business.trim() || !loaded) return;
+    if (cloudError) {
+      if (editingId) {
+        setProspects((items) => items.map((p) => p.id === editingId ? { ...p, ...form, updatedAt: new Date().toISOString() } : p));
+      } else {
+        const item = { ...form, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+        setProspects((items) => [item, ...items]);
+        setSelectedId(item.id);
+      }
+      setShowForm(false);
+      return;
+    }
     try {
       if (editingId) {
         const updated = await updateRemoteProspect({ data: { id: editingId, ...toDatabase(form) } });
@@ -149,6 +162,10 @@ function BusinessDashboard() {
     }
   }
   async function updateStage(id, stage) {
+    if (cloudError) {
+      setProspects((items) => items.map((p) => p.id === id ? { ...p, stage, updatedAt: new Date().toISOString() } : p));
+      return;
+    }
     try {
       const updated = await updateRemoteProspect({ data: { id, stage } });
       setProspects((items) => items.map((p) => p.id === id ? fromDatabase(updated) : p));
@@ -159,6 +176,11 @@ function BusinessDashboard() {
   }
   async function removeProspect(id) {
     if (!window.confirm("Delete this prospect? This cannot be undone.")) return;
+    if (cloudError) {
+      setProspects((items) => items.filter((p) => p.id !== id));
+      if (selectedId === id) setSelectedId(null);
+      return;
+    }
     try {
       await deleteRemoteProspect({ data: { id } });
       setProspects((items) => items.filter((p) => p.id !== id));
@@ -224,6 +246,7 @@ function BusinessDashboard() {
           <Metric icon={<BriefcaseBusiness size={18}/>} label="Clients won" value={clients} note="Projects marked as clients" />
         </section>
 
+        {cloudError && <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">Cloud sync is pending. Saves are kept locally in this browser until the database is connected.</div>}
         <section className="mt-6 grid gap-5 xl:grid-cols-[1.55fr_0.85fr]">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Pipeline overview</h2><p className="mt-1 text-xs text-slate-500">Track each business from first contact to client.</p></div><span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">Live workspace</span></div>
@@ -253,7 +276,7 @@ function BusinessDashboard() {
 
         {selected && <section className="mt-6 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600">Prospect details</div><h2 className="mt-1 text-xl font-black">{selected.business}</h2><p className="mt-1 text-xs text-slate-500">Added {new Date(selected.createdAt).toLocaleDateString()}</p></div><div className="flex gap-2"><button onClick={() => openEdit(selected)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit details</button><button onClick={() => removeProspect(selected.id)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-bold text-red-600"><Trash2 size={14}/></button><button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={17}/></button></div></div><div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Detail icon={<Users size={15}/>} label="Contact" value={selected.contact}/><Detail icon={<Mail size={15}/>} label="Email" value={selected.email}/><Detail icon={<Phone size={15}/>} label="Phone" value={selected.phone}/><Detail icon={<Globe size={15}/>} label="Website" value={selected.website}/></div><div className="mt-5 grid gap-4 lg:grid-cols-2"><div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-bold text-slate-500">Notes</div><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{selected.notes || "No notes yet."}</p></div><div id="outreach" className="rounded-xl bg-indigo-50/70 p-4"><div className="flex items-center gap-2 text-xs font-bold text-indigo-800"><Sparkles size={15}/> Personalized outreach starter</div><p className="mt-2 text-sm leading-6 text-slate-600">Create a first-draft introduction for {selected.business}. Review and personalize it before sending.</p><button onClick={() => { setDraftId(selected.id); copyDraft(selected); }} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"><Clipboard size={14}/>{copied && draftId === selected.id ? "Copied draft" : "Copy email draft"}</button></div></div></section>}
 
-        <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400"><span>KE. Business Workspace</span><span>{cloudError ? "Cloud connection needs attention · browser backup retained." : "Cloud database connected · private to your account · browser backup retained."}</span></footer>
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400"><span>KE. Business Workspace</span><span>{cloudError ? "Local browser storage · cloud sync pending." : "Cloud database connected · private to your account · browser backup retained."}</span></footer>
       </main>
 
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}><form onSubmit={saveProspect} className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h2 className="text-xl font-black">{editingId ? "Edit business" : "Add a business"}</h2><p className="mt-1 text-sm text-slate-500">Save the details you need to follow up.</p></div><button type="button" onClick={() => setShowForm(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">
