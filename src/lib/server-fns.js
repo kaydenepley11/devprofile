@@ -6,33 +6,27 @@ const stages = ["New", "Contacted", "Interested", "Demo Built", "Client", "Not I
 const websiteStatuses = ["No website", "Outdated website", "Has a good website", "Unknown"];
 
 const prospectFields = z.object({
-  business: z.string().trim().min(1).max(200),
-  contact: z.string().max(200).optional().default(""),
-  email: z.string().max(320).optional().default(""),
-  phone: z.string().max(80).optional().default(""),
-  website: z.string().max(500).optional().default(""),
-  website_status: z.enum(websiteStatuses).optional().default("Unknown"),
-  stage: z.enum(stages).optional().default("New"),
-  follow_up: z.string().max(30).optional().default(""),
-  notes: z.string().max(10000).optional().default(""),
-  legacy_id: z.string().max(100).optional(),
+  company: z.string().trim().min(1).max(200),
+  name: z.string().max(200).optional(),
+  email: z.string().max(320).optional(),
+  phone: z.string().max(80).optional(),
+  website: z.string().max(500).optional(),
+  website_status: z.enum(websiteStatuses).optional(),
+  status: z.enum(stages).optional(),
+  follow_up: z.string().max(30).optional(),
+  notes: z.string().max(10000).optional(),
 });
 
 export const listProspects = createServerFn({ method: "GET" })
   .middleware([requireUser])
-  .handler(({ context }) => context.getBase44().entities.Prospect.list("-created_date", 500));
+  .handler(({ context }) => context.getBase44().entities.Prospect.filter(
+    { created_by_id: context.user.id }, "-created_date", 500,
+  ));
 
 export const createProspect = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(prospectFields)
   .handler(({ data, context }) => context.getBase44().entities.Prospect.create(data));
-
-export const importProspects = createServerFn({ method: "POST" })
-  .middleware([requireUser])
-  .validator(z.object({ prospects: z.array(prospectFields).max(500) }))
-  .handler(({ data, context }) => data.prospects.length
-    ? context.getBase44().entities.Prospect.bulkCreate(data.prospects)
-    : Promise.resolve([]));
 
 export const updateProspect = createServerFn({ method: "POST" })
   .middleware([requireUser])

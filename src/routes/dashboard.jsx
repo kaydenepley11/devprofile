@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import SupabaseRows from '@/components/SupabaseRows';
 import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
-import { listProspects, createProspect, updateProspect, deleteProspect, importProspects } from "@/lib/server-fns";
+import { listProspects, createProspect, updateProspect, deleteProspect } from "@/lib/server-fns";
 import {
   Activity, ArrowDown, ArrowUpRight, BriefcaseBusiness, CalendarDays,
   Check, ChevronDown, CirclePlus, Clipboard, Download, Filter, Globe,
@@ -24,7 +24,6 @@ export const Route = createFileRoute("/dashboard")({
   component: BusinessDashboard,
 });
 
-const STORAGE_KEY = "ke-business-dashboard-v1";
 const stages = ["New", "Contacted", "Interested", "Demo Built", "Client", "Not Interested"];
 const blankProspect = {
   business: "", contact: "", email: "", phone: "", website: "",
@@ -36,7 +35,6 @@ function BusinessDashboard() {
   const createRemoteProspect = useServerFn(createProspect);
   const updateRemoteProspect = useServerFn(updateProspect);
   const deleteRemoteProspect = useServerFn(deleteProspect);
-  const importRemoteProspects = useServerFn(importProspects);
   const [prospects, setProspects] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -48,66 +46,41 @@ function BusinessDashboard() {
   const [draftId, setDraftId] = useState(null);
   const [copied, setCopied] = useState(false);
   const [cloudError, setCloudError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   function fromDatabase(record) {
     return {
       id: record.id,
-      business: record.business || "", contact: record.contact || "", email: record.email || "",
+      business: record.company || "", contact: record.name || "", email: record.email || "",
       phone: record.phone || "", website: record.website || "",
-      websiteStatus: record.website_status || "Unknown", stage: record.stage || "New",
+      websiteStatus: record.website_status || "Unknown", stage: record.status || "New",
       followUp: record.follow_up || "", notes: record.notes || "",
-      createdAt: record.created_date || record.createdAt || new Date().toISOString(),
-      updatedAt: record.updated_date || record.updatedAt || null,
-      legacyId: record.legacy_id || null,
+      createdAt: record.created_date,
     };
   }
-  function toDatabase(prospect, includeLegacyId = false) {
+  function toDatabase(prospect) {
     return {
-      business: prospect.business || "", contact: prospect.contact || "", email: prospect.email || "",
-      phone: prospect.phone || "", website: prospect.website || "",
-      website_status: prospect.websiteStatus || "Unknown", stage: prospect.stage || "New",
-      follow_up: prospect.followUp || "", notes: prospect.notes || "",
-      ...(includeLegacyId && prospect.id ? { legacy_id: prospect.id } : {}),
+      company: prospect.business, name: prospect.contact, email: prospect.email,
+      phone: prospect.phone, website: prospect.website,
+      website_status: prospect.websiteStatus, status: prospect.stage,
+      follow_up: prospect.followUp, notes: prospect.notes,
     };
   }
 
   useEffect(() => {
     let cancelled = false;
-    async function loadCloudProspects() {
-      try {
-        const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
-        const remote = await listRemoteProspects();
-        const knownLegacyIds = new Set(remote.flatMap((item) => [item.id, item.legacy_id]).filter(Boolean));
-        const missingFromCloud = saved.filter((item) => item?.id && !knownLegacyIds.has(item.id));
-        const imported = missingFromCloud.length
-          ? await importRemoteProspects({ data: { prospects: missingFromCloud.map((item) => toDatabase(item, true)) } })
-          : [];
-        if (!cancelled) {
-          setProspects([...imported.map(fromDatabase), ...remote.map(fromDatabase)]);
-          setLoaded(true);
-        }
-      } catch (error) {
-        console.error("Could not load cloud prospects", error);
-        if (!cancelled) {
-          const localBackup = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
-          setProspects(localBackup);
-          setCloudError("Cloud database is not connected yet. You can still save prospects in this browser; they will be kept for migration when cloud storage is ready.");
-          setLoaded(true);
-        }
+    listRemoteProspects().then((records) => {
+      if (!cancelled) {
+        setProspects(records.map(fromDatabase));
+        setLoaded(true);
       }
-    }
-    loadCloudProspects();
+    }).catch(() => {
+      if (!cancelled) setCloudError("Could not load your prospects from the cloud.");
+    });
     return () => { cancelled = true; };
-  }, [listRemoteProspects, importRemoteProspects]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prospects));
-    } catch (error) {
-      console.error("Could not update the local backup", error);
-    }
-  }, [prospects, loaded, cloudError]);
+  }, [listRemoteProspects, loadAttempt]);
 
   const filtered = useMemo(() => prospects.filter((p) => {
     const matchesStage = stageFilter === "All" || p.stage === stageFilter;
@@ -122,29 +95,23 @@ function BusinessDashboard() {
   const active = prospects.filter((p) => !["Client", "Not Interested"].includes(p.stage)).length;
 
   function openNew() {
+    if (!loaded) return;
     setEditingId(null);
     setForm(blankProspect);
+    setSaveError("");
     setShowForm(true);
   }
   function openEdit(p) {
     setEditingId(p.id);
     setForm({ ...blankProspect, ...p });
+    setSaveError("");
     setShowForm(true);
   }
   async function saveProspect(event) {
     event.preventDefault();
-    if (!form.business.trim() || !loaded) return;
-    if (cloudError) {
-      if (editingId) {
-        setProspects((items) => items.map((p) => p.id === editingId ? { ...p, ...form, updatedAt: new Date().toISOString() } : p));
-      } else {
-        const item = { ...form, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-        setProspects((items) => [item, ...items]);
-        setSelectedId(item.id);
-      }
-      setShowForm(false);
-      return;
-    }
+    if (!form.business.trim() || !loaded || saving) return;
+    setSaving(true);
+    setSaveError("");
     try {
       if (editingId) {
         const updated = await updateRemoteProspect({ data: { id: editingId, ...toDatabase(form) } });
@@ -155,39 +122,30 @@ function BusinessDashboard() {
         setProspects((items) => [item, ...items]);
         setSelectedId(item.id);
       }
-      setCloudError("");
       setShowForm(false);
-    } catch (error) {
-      console.error("Could not save prospect", error);
-      setCloudError("Could not save this prospect to the cloud. Please try again.");
+    } catch {
+      setSaveError("Could not save this prospect to the cloud. Please try again.");
+    } finally {
+      setSaving(false);
     }
   }
-  async function updateStage(id, stage) {
-    if (cloudError) {
-      setProspects((items) => items.map((p) => p.id === id ? { ...p, stage, updatedAt: new Date().toISOString() } : p));
-      return;
-    }
+  async function updateStage(id, status) {
+    setCloudError("");
     try {
-      const updated = await updateRemoteProspect({ data: { id, stage } });
+      const updated = await updateRemoteProspect({ data: { id, status } });
       setProspects((items) => items.map((p) => p.id === id ? fromDatabase(updated) : p));
-    } catch (error) {
-      console.error("Could not update prospect stage", error);
+    } catch {
       setCloudError("Could not update the pipeline stage. Please try again.");
     }
   }
   async function removeProspect(id) {
     if (!window.confirm("Delete this prospect? This cannot be undone.")) return;
-    if (cloudError) {
-      setProspects((items) => items.filter((p) => p.id !== id));
-      if (selectedId === id) setSelectedId(null);
-      return;
-    }
+    setCloudError("");
     try {
       await deleteRemoteProspect({ data: { id } });
       setProspects((items) => items.filter((p) => p.id !== id));
       if (selectedId === id) setSelectedId(null);
-    } catch (error) {
-      console.error("Could not delete prospect", error);
+    } catch {
       setCloudError("Could not delete this prospect. Please try again.");
     }
   }
@@ -228,18 +186,18 @@ function BusinessDashboard() {
         <div className="mt-auto rounded-2xl bg-slate-950 p-4 text-white">
           <div className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16}/> Build your pipeline</div>
           <p className="mt-2 text-xs leading-5 text-slate-300">Add businesses, track every conversation, and keep your next action visible.</p>
-          <button onClick={openNew} className="mt-4 w-full rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-950 hover:bg-slate-100">Add a prospect</button>
+          <button onClick={openNew} disabled={!loaded} className="mt-4 w-full rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-950 hover:bg-slate-100">Add a prospect</button>
         </div>
       </aside>
 
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-7 lg:ml-64 lg:px-10 lg:py-9">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-indigo-600"><Activity size={14}/> Business workspace</div><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Your pipeline<span className="text-indigo-600">.</span></h1><p className="mt-2 text-sm text-slate-500">Find the right businesses. Build relationships. Win projects.</p></div>
-          <div className="flex items-center gap-2"><a href="/" className="hidden rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:inline-flex">View portfolio <ArrowUpRight size={15} className="ml-2"/></a><button onClick={openNew} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700"><Plus size={17}/> Add business</button></div>
+          <div className="flex items-center gap-2"><a href="/" className="hidden rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:inline-flex">View portfolio <ArrowUpRight size={15} className="ml-2"/></a><button onClick={openNew} disabled={!loaded} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700"><Plus size={17}/> Add business</button></div>
         </header>
 
-        {cloudError && <div role="alert" className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{cloudError}</div>}
-        {!loaded && <div className="mt-6 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm text-slate-600">Connecting to your secure cloud workspace…</div>}
+        {cloudError && <div role="alert" className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{cloudError}{!loaded && <button type="button" className="ml-3 font-semibold underline" onClick={() => { setCloudError(""); setLoadAttempt((attempt) => attempt + 1); }}>Retry</button>}</div>}
+        {!loaded && !cloudError && <div className="mt-6 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm text-slate-600">Connecting to your secure cloud workspace…</div>}
         <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Metric icon={<Users size={18}/>} label="Total prospects" value={prospects.length} note="Businesses in your list" />
           <Metric icon={<Target size={18}/>} label="Active opportunities" value={active} note="Not closed or declined" />
@@ -247,7 +205,6 @@ function BusinessDashboard() {
           <Metric icon={<BriefcaseBusiness size={18}/>} label="Clients won" value={clients} note="Projects marked as clients" />
         </section>
 
-        {cloudError && <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">Cloud sync is pending. Saves are kept locally in this browser until the database is connected.</div>}
         <section className="mt-6 grid gap-5 xl:grid-cols-[1.55fr_0.85fr]">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Pipeline overview</h2><p className="mt-1 text-xs text-slate-500">Track each business from first contact to client.</p></div><span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">Live workspace</span></div>
@@ -266,32 +223,32 @@ function BusinessDashboard() {
         <section id="prospects" className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
             <div><h2 className="text-lg font-bold">Business prospects</h2><p className="mt-1 text-xs text-slate-500">{filtered.length} businesses shown · Select a business to view its details</p></div>
-            <div className="flex flex-wrap gap-2"><button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Download size={14}/> Export CSV</button><button onClick={openNew} className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"><CirclePlus size={14}/> New prospect</button></div>
+            <div className="flex flex-wrap gap-2"><button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Download size={14}/> Export CSV</button><button onClick={openNew} disabled={!loaded} className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"><CirclePlus size={14}/> New prospect</button></div>
           </div>
           <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:p-6">
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search business, contact, email..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"/></div>
             <div className="relative"><Filter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14}/><select value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm font-medium outline-none focus:border-indigo-400 sm:w-48"><option>All</option>{stages.map((s) => <option key={s}>{s}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={14}/></div>
           </div>
-          {filtered.length === 0 ? <div className="px-6 py-14 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><BriefcaseBusiness size={22}/></div><h3 className="mt-4 font-bold">{prospects.length ? "No matching businesses" : "Your pipeline starts here"}</h3><p className="mx-auto mt-2 max-w-sm text-sm text-slate-500">{prospects.length ? "Try another search or filter." : "Add your first local business to start tracking website opportunities and outreach."}</p>{!prospects.length && <button onClick={openNew} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white">Add your first prospect</button>}</div> :
+          {!loaded ? null : filtered.length === 0 ? <div className="px-6 py-14 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><BriefcaseBusiness size={22}/></div><h3 className="mt-4 font-bold">{prospects.length ? "No matching businesses" : "Your pipeline starts here"}</h3><p className="mx-auto mt-2 max-w-sm text-sm text-slate-500">{prospects.length ? "Try another search or filter." : "Add your first local business to start tracking website opportunities and outreach."}</p>{!prospects.length && <button onClick={openNew} disabled={!loaded} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white">Add your first prospect</button>}</div> :
             <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-6 py-3">Business</th><th className="px-4 py-3">Website</th><th className="px-4 py-3">Pipeline stage</th><th className="px-4 py-3">Next follow-up</th><th className="px-4 py-3">Contact</th><th className="px-5 py-3"></th></tr></thead><tbody className="divide-y divide-slate-100">{filtered.map((p) => <tr key={p.id} onClick={() => setSelectedId(p.id)} className={`cursor-pointer transition hover:bg-slate-50 ${selectedId === p.id ? "bg-indigo-50/60" : ""}`}><td className="px-6 py-4"><div className="font-bold text-slate-800">{p.business}</div><div className="mt-1 text-xs text-slate-400">{p.contact || "Contact not added"}</div></td><td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${p.websiteStatus === "No website" ? "bg-amber-50 text-amber-700" : p.websiteStatus === "Outdated website" ? "bg-orange-50 text-orange-700" : "bg-emerald-50 text-emerald-700"}`}>{p.websiteStatus}</span></td><td className="px-4 py-4"><select aria-label={`Stage for ${p.business}`} onClick={(e) => e.stopPropagation()} value={p.stage} onChange={(e) => updateStage(p.id, e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold outline-none focus:border-indigo-400">{stages.map((s) => <option key={s}>{s}</option>)}</select></td><td className="px-4 py-4 text-xs text-slate-500">{p.followUp || "Not set"}</td><td className="px-4 py-4 text-xs text-slate-500">{p.email || p.phone || "—"}</td><td className="px-5 py-4 text-right"><button onClick={(e) => { e.stopPropagation(); setSelectedId(p.id); }} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-800" aria-label="View details"><MoreHorizontal size={17}/></button></td></tr>)}</tbody></table></div>}
         </section>
 
         {selected && <section className="mt-6 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600">Prospect details</div><h2 className="mt-1 text-xl font-black">{selected.business}</h2><p className="mt-1 text-xs text-slate-500">Added {new Date(selected.createdAt).toLocaleDateString()}</p></div><div className="flex gap-2"><button onClick={() => openEdit(selected)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit details</button><button onClick={() => removeProspect(selected.id)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-bold text-red-600"><Trash2 size={14}/></button><button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={17}/></button></div></div><div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Detail icon={<Users size={15}/>} label="Contact" value={selected.contact}/><Detail icon={<Mail size={15}/>} label="Email" value={selected.email}/><Detail icon={<Phone size={15}/>} label="Phone" value={selected.phone}/><Detail icon={<Globe size={15}/>} label="Website" value={selected.website}/></div><div className="mt-5 grid gap-4 lg:grid-cols-2"><div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-bold text-slate-500">Notes</div><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{selected.notes || "No notes yet."}</p></div><div id="outreach" className="rounded-xl bg-indigo-50/70 p-4"><div className="flex items-center gap-2 text-xs font-bold text-indigo-800"><Sparkles size={15}/> Personalized outreach starter</div><p className="mt-2 text-sm leading-6 text-slate-600">Create a first-draft introduction for {selected.business}. Review and personalize it before sending.</p><button onClick={() => { setDraftId(selected.id); copyDraft(selected); }} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"><Clipboard size={14}/>{copied && draftId === selected.id ? "Copied draft" : "Copy email draft"}</button></div></div></section>}
 
-        <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400"><span>KE. Business Workspace</span><span>{cloudError ? "Local browser storage · cloud sync pending." : "Cloud database connected · private to your account · browser backup retained."}</span></footer>
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400"><span>KE. Business Workspace</span><span>{loaded ? "Prospects are stored in the cloud and private to your account." : ""}</span></footer>
       </main>
 
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}><form onSubmit={saveProspect} className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h2 className="text-xl font-black">{editingId ? "Edit business" : "Add a business"}</h2><p className="mt-1 text-sm text-slate-500">Save the details you need to follow up.</p></div><button type="button" onClick={() => setShowForm(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <Field label="Business name *"><input required autoFocus value={form.business} onChange={(e) => setForm({ ...form, business: e.target.value })} placeholder="Example: Smith Roofing" className={inputClass}/></Field>
-        <Field label="Contact person"><input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="Owner or manager" className={inputClass}/></Field>
+        <Field label="Company name *"><input required autoFocus value={form.business} onChange={(e) => setForm({ ...form, business: e.target.value })} placeholder="Example: Smith Roofing" className={inputClass}/></Field>
+        <Field label="Contact name"><input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="Owner or manager" className={inputClass}/></Field>
         <Field label="Email"><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="owner@business.com" className={inputClass}/></Field>
         <Field label="Phone"><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(402) 555-0123" className={inputClass}/></Field>
         <Field label="Current website"><input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="https://..." className={inputClass}/></Field>
         <Field label="Website status"><select value={form.websiteStatus} onChange={(e) => setForm({ ...form, websiteStatus: e.target.value })} className={inputClass}><option>No website</option><option>Outdated website</option><option>Has a good website</option><option>Unknown</option></select></Field>
-        <Field label="Pipeline stage"><select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className={inputClass}>{stages.map((s) => <option key={s}>{s}</option>)}</select></Field>
+        <Field label="Status"><select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className={inputClass}>{stages.map((s) => <option key={s}>{s}</option>)}</select></Field>
         <Field label="Next follow-up date"><input type="date" value={form.followUp} onChange={(e) => setForm({ ...form, followUp: e.target.value })} className={inputClass}/></Field>
         <div className="sm:col-span-2"><Field label="Notes"><textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Services, website issues, conversation notes, ideas for their demo..." className={inputClass}/></Field></div>
-      </div><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">Cancel</button><button type="submit" className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">{editingId ? "Save changes" : "Save prospect"}</button></div></form></div>}
+      </div>{saveError && <p role="alert" className="mt-4 text-sm text-red-600">{saveError}</p>}<div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">Cancel</button><button type="submit" disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60">{saving ? "Saving…" : editingId ? "Save changes" : "Save prospect"}</button></div></form></div>}
     </div>
   );
 }
