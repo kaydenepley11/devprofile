@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import SupabaseRows from '@/components/SupabaseRows';
 import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
@@ -219,6 +219,7 @@ function BusinessDashboard() {
         <nav className="mt-3 space-y-1">
           <div className="flex items-center gap-3 rounded-xl bg-slate-950 px-3 py-3 text-sm font-semibold text-white"><LayoutDashboard size={17}/> Overview</div>
           <a href="#prospects" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 hover:bg-slate-100"><Users size={17}/> Prospects</a>
+          <Link to="/contacts" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 hover:bg-slate-100"><Phone size={17}/> Contacts</Link>
           <a href="#follow-ups" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 hover:bg-slate-100"><CalendarDays size={17}/> Follow-ups</a>
           <a href="#outreach" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 hover:bg-slate-100"><MessageSquare size={17}/> Outreach drafts</a>
         </nav>
@@ -234,6 +235,7 @@ function BusinessDashboard() {
           <div><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-indigo-600"><Activity size={14}/> Business workspace</div><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Your pipeline<span className="text-indigo-600">.</span></h1><p className="mt-2 text-sm text-slate-500">Find the right businesses. Build relationships. Win projects.</p></div>
           <div className="flex items-center gap-2"><a href="/" className="hidden rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:inline-flex">View portfolio <ArrowUpRight size={15} className="ml-2"/></a><button onClick={openNew} disabled={!loaded} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700"><Plus size={17}/> Add business</button></div>
         </header>
+        <Link to="/contacts" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold lg:hidden"><Phone size={16}/> Contacts</Link>
 
         {cloudError && <div role="alert" className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{cloudError}{!loaded && <button type="button" className="ml-3 font-semibold underline" onClick={() => { setCloudError(""); setLoadAttempt((attempt) => attempt + 1); }}>Retry</button>}</div>}
         {!loaded && !cloudError && <div className="mt-6 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm text-slate-600">Connecting to your secure cloud workspace…</div>}

@@ -23,6 +23,19 @@ export const listProspects = createServerFn({ method: "GET" })
     { created_by_id: context.user.id }, "-created_date", 500,
   ));
 
+export const listProspectContacts = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ cursor: z.string().max(2048).optional() }))
+  .handler(async ({ data, context }) => {
+    const page = await context.getBase44().entities.Prospect.filter(
+      { created_by_id: context.user.id }, { sort: "company", limit: 50, cursor: data.cursor },
+    );
+    return {
+      items: page.items.map(({ id, company, name, phone }) => ({ id, company, name, phone })),
+      nextCursor: page.has_more ? page.next_cursor : null,
+    };
+  });
+
 export const createProspect = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(prospectFields)
