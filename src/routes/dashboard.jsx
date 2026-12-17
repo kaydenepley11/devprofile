@@ -178,7 +178,7 @@ function BusinessDashboard() {
         if (!business) { failed++; continue; }
         const key = business.toLowerCase();
         if (known.has(key)) { duplicates++; continue; }
-        const status = row.websitestatus || row.websitestatus || row.website_status || "Unknown";
+        const status = row.websitestatus || row.website_status || "Unknown";
         const item = {
           business, contact: row.contact || row.owner || "", email: row.email || "",
           phone: row.phone || "", website: row.website || "",
