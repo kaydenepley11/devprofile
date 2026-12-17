@@ -3,8 +3,8 @@
   "type": "object",
   "description": "Private sales prospects for the website studio dashboard.",
   "properties": {
-    "business": { "type": "string", "description": "Business name" },
-    "contact": { "type": "string", "description": "Owner or contact person" },
+    "company": { "type": "string", "description": "Business name" },
+    "name": { "type": "string", "description": "Owner or contact person" },
     "email": { "type": "string", "description": "Business contact email" },
     "phone": { "type": "string", "description": "Business contact phone" },
     "website": { "type": "string", "description": "Current business website" },
@@ -13,16 +13,15 @@
       "enum": ["No website", "Outdated website", "Has a good website", "Unknown"],
       "default": "Unknown"
     },
-    "stage": {
+    "status": {
       "type": "string",
       "enum": ["New", "Contacted", "Interested", "Demo Built", "Client", "Not Interested"],
       "default": "New"
     },
     "follow_up": { "type": "string", "description": "Next follow-up date (YYYY-MM-DD)" },
-    "notes": { "type": "string", "description": "Private prospect notes" },
-    "legacy_id": { "type": "string", "description": "Original browser-only prospect ID used for one-time migration" }
+    "notes": { "type": "string", "description": "Private prospect notes" }
   },
-  "required": ["business"],
+  "required": ["company"],
   "rls": {
     "create": { "user_condition": { "id": "{{user.id}}" } },
     "read": { "created_by_id": "{{user.id}}" },
