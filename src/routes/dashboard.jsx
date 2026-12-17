@@ -101,7 +101,7 @@ function BusinessDashboard() {
   }, [listRemoteProspects, importRemoteProspects]);
 
   useEffect(() => {
-    if (!loaded || cloudError) return;
+    if (!loaded) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prospects));
     } catch (error) {
