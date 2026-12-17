@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import SupabaseRows from '@/components/SupabaseRows';
 import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
 import { listProspects, createProspect, updateProspect, deleteProspect, importProspects } from "@/lib/server-fns";
 import {
@@ -261,6 +262,7 @@ function BusinessDashboard() {
           </div>
         </section>
 
+        <SupabaseRows table="project_inquiries" title="Project inquiries" />
         <section id="prospects" className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
             <div><h2 className="text-lg font-bold">Business prospects</h2><p className="mt-1 text-xs text-slate-500">{filtered.length} businesses shown · Select a business to view its details</p></div>

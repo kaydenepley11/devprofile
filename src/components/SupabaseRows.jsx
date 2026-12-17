@@ -10,7 +10,7 @@ export default function SupabaseRows({table, title}) {
   const {data=[],isPending,isError,refetch}=useQuery({queryKey:['supabase',user?.id,table],queryFn:()=>load({data:{table}}),enabled:allowed,retry:false});
   if(!allowed) return null;
   const columns=Object.keys(data[0] || {});
-  return <section className="min-w-0 py-6">
+  return <section className="mt-6 min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
     <h2 className="mb-4 text-xl font-semibold">{title}</h2>
     {isPending ? <p role="status">Loading…</p> : isError ? <p role="alert">Unable to load records. <button className="underline" onClick={()=>refetch()}>Try again</button></p> : !data.length ? <p>No records yet.</p> :
       <div className="overflow-x-auto rounded-md border"><table className="w-full text-left text-sm">
