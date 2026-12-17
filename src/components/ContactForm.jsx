@@ -14,4 +14,34 @@ export default function ContactForm(){
  <label className="grid gap-2 text-sm sm:col-span-2">Project details<textarea name="message" required maxLength={4000} rows={4} placeholder="What would you like to build, redesign, or check?" className="rounded-sm border border-neutral-700 bg-neutral-900 px-3 py-3"/></label>
  {(invalid||submit.isError)&&<p role="alert" className="sm:col-span-2">{invalid||'Your inquiry could not be submitted. Please try again.'}</p>}
  <button type="submit" disabled={submit.isPending} className="primary w-fit disabled:opacity-60">{submit.isPending?'Sending…':'Send inquiry'}<ArrowUpRight size={16}/></button></form>}</section>;
-}
+}import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClientFromRequest } from "npm:@base44/sdk";
+
+Deno.serve(async (req) => {
+  const base44 = createClientFromRequest(req);
+  const user = await base44.auth.me();
+  if (!user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_KEY")!
+  );
+
+  const { table, action, payload } = await req.json();
+
+  if (action === "select") {
+    const { data, error } = await supabase.from(table).select("*");
+    if (error) return Response.json({ error: error.message }, { status: 400 });
+    return Response.json({ data });
+  }
+
+  if (action === "insert") {
+    const { data, error } = await supabase.from(table).insert(payload).select();
+    if (error) return Response.json({ error: error.message }, { status: 400 });
+    return Response.json({ data });
+  }
+
+  return Response.json({ error: "Invalid action" }, { status: 400 });
+});
