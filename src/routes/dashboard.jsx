@@ -49,6 +49,9 @@ function BusinessDashboard() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [showImport, setShowImport] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importSummary, setImportSummary] = useState("");
 
   function fromDatabase(record) {
     return {
@@ -162,6 +165,42 @@ function BusinessDashboard() {
       setCopied(false);
     }
   }
+  async function importCsvFile(file) {
+    if (!file || importing) return;
+    setImporting(true);
+    setImportSummary("");
+    try {
+      const rows = parseProspectCsv(await file.text());
+      const known = new Set(prospects.map((p) => p.business.trim().toLowerCase()));
+      let added = 0, duplicates = 0, failed = 0;
+      for (const row of rows) {
+        const business = (row.business || row.company || "").trim();
+        if (!business) { failed++; continue; }
+        const key = business.toLowerCase();
+        if (known.has(key)) { duplicates++; continue; }
+        const status = row.websitestatus || row.websitestatus || row.website_status || "Unknown";
+        const item = {
+          business, contact: row.contact || row.owner || "", email: row.email || "",
+          phone: row.phone || "", website: row.website || "",
+          websiteStatus: ["No website", "Outdated website", "Has a good website", "Unknown"].includes(status) ? status : "Unknown",
+          stage: "New", followUp: "",
+          notes: [row.city, row.category, row.notes].filter(Boolean).join(" · "),
+        };
+        try {
+          const created = await createRemoteProspect({ data: toDatabase(item) });
+          known.add(key);
+          added++;
+          setProspects((current) => [fromDatabase(created), ...current]);
+        } catch { failed++; }
+      }
+      setImportSummary(`Import complete: ${added} added, ${duplicates} duplicates skipped, ${failed} rows could not be imported.`);
+    } catch {
+      setImportSummary("Could not read this CSV. Please use the expected column headers and try again.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function exportCsv() {
     const columns = ["business", "contact", "email", "phone", "website", "websiteStatus", "stage", "followUp", "notes"];
     const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -223,7 +262,7 @@ function BusinessDashboard() {
         <section id="prospects" className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
             <div><h2 className="text-lg font-bold">Business prospects</h2><p className="mt-1 text-xs text-slate-500">{filtered.length} businesses shown · Select a business to view its details</p></div>
-            <div className="flex flex-wrap gap-2"><button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Download size={14}/> Export CSV</button><button onClick={openNew} disabled={!loaded} className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"><CirclePlus size={14}/> New prospect</button></div>
+            <div className="flex flex-wrap gap-2"><button onClick={() => { setImportSummary(""); setShowImport(true); }} disabled={!loaded} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Import CSV</button><button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Download size={14}/> Export CSV</button><button onClick={openNew} disabled={!loaded} className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"><CirclePlus size={14}/> New prospect</button></div>
           </div>
           <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:p-6">
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search business, contact, email..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"/></div>
@@ -238,6 +277,7 @@ function BusinessDashboard() {
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-5 text-xs text-slate-400"><span>KE. Business Workspace</span><span>{loaded ? "Prospects are stored in the cloud and private to your account." : ""}</span></footer>
       </main>
 
+      {showImport && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h2 className="text-xl font-black">Import business prospects</h2><p className="mt-1 text-sm text-slate-500">Upload a CSV file. Existing business names are skipped automatically.</p></div><button type="button" onClick={() => setShowImport(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><div className="mt-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5"><input type="file" accept=".csv,text/csv" disabled={importing} onChange={(e) => importCsvFile(e.target.files?.[0])} className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"/><p className="mt-3 text-xs leading-5 text-slate-500">CSV columns: business, contact, email, phone, website, websiteStatus, city, category, notes. Only business is required.</p></div>{importing && <p className="mt-4 text-sm font-semibold text-indigo-600">Importing into your cloud database…</p>}{importSummary && <p role="status" className="mt-4 rounded-xl bg-indigo-50 p-3 text-sm font-semibold text-indigo-800">{importSummary}</p>}<div className="mt-5 flex justify-end"><button type="button" onClick={() => setShowImport(false)} disabled={importing} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">Close</button></div></div></div>}
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}><form onSubmit={saveProspect} className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h2 className="text-xl font-black">{editingId ? "Edit business" : "Add a business"}</h2><p className="mt-1 text-sm text-slate-500">Save the details you need to follow up.</p></div><button type="button" onClick={() => setShowForm(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">
         <Field label="Company name *"><input required autoFocus value={form.business} onChange={(e) => setForm({ ...form, business: e.target.value })} placeholder="Example: Smith Roofing" className={inputClass}/></Field>
         <Field label="Contact name"><input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="Owner or manager" className={inputClass}/></Field>
@@ -251,6 +291,26 @@ function BusinessDashboard() {
       </div>{saveError && <p role="alert" className="mt-4 text-sm text-red-600">{saveError}</p>}<div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">Cancel</button><button type="submit" disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60">{saving ? "Saving…" : editingId ? "Save changes" : "Save prospect"}</button></div></form></div>}
     </div>
   );
+}
+
+function parseProspectCsv(text) {
+  const lines = [];
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) { row.push(cell); cell = ""; }
+    else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); if (row.some((v) => v.trim())) lines.push(row);
+      row = []; cell = "";
+    } else cell += char;
+  }
+  row.push(cell); if (row.some((v) => v.trim())) lines.push(row);
+  if (lines.length < 2) return [];
+  const headers = lines.shift().map((h) => h.trim().toLowerCase().replace(/[ _-]/g, ""));
+  return lines.map((values) => Object.fromEntries(headers.map((header, i) => [header, (values[i] || "").trim()])));
 }
 
 const inputClass = "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100";
